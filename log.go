@@ -5,43 +5,47 @@
 package healthcheck
 
 import (
-	"log"
+	"fmt"
+	"log/slog"
 )
 
 type Logger interface {
 	LogHealthChanged(newStatus, oldStatus Status, statuses map[string]Status)
 }
 
-const panicNewNilLogger = "healthcheck.NewLogger: log.Logger should not be nil"
-
-// NewLogger returns a [Logger] that uses a [log.Logger] to log health
+// DefaultLogger returns a [Logger] that uses [slog.Default] to log health
 // status events.
-func NewLogger(l *log.Logger) Logger {
+func DefaultLogger() Logger { return NewLogger(slog.Default()) }
+
+const panicNewNilLogger = "healthcheck.NewLogger: slog.Logger should not be nil"
+
+// NewLogger returns a [Logger] that uses a [slog.Logger] to log health
+// status events.
+func NewLogger(l *slog.Logger) Logger {
 	if l == nil {
 		panic(panicNewNilLogger)
 	}
 	return &logger{l}
 }
 
-// DefaultLogger returns a [Logger] that uses [log.Default] to log health
-// status events.
-func DefaultLogger() Logger { return &logger{log.Default()} }
+type logger struct{ *slog.Logger }
+
+func (l *logger) LogHealthChanged(status, oldStatus Status, details map[string]Status) {
+	l.Info("health changed",
+		slog.Any("old_status", oldStatus),
+		slog.Any("new_status", status),
+	)
+
+	for name, stat := range details {
+		l.Info(fmt.Sprintf("health for %s is %s", name, stat),
+			slog.String("name", name),
+			slog.Any("status", stat),
+		)
+	}
+}
 
 // NopLogger returns a [Logger] that does nothing.
 func NopLogger() Logger { return new(nopLogger) }
-
-type logger struct{ *log.Logger }
-
-func (l *logger) LogHealthChanged(status, oldStatus Status, details map[string]Status) {
-	l.Printf("health changed from %s to %s\n", oldStatus, status)
-	if details == nil {
-		return
-	}
-
-	for name, stat := range details {
-		l.Printf("health for %s is %s\n", name, stat)
-	}
-}
 
 type nopLogger struct{}
 

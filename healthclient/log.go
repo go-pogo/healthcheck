@@ -5,7 +5,7 @@
 package healthclient
 
 import (
-	"log"
+	"log/slog"
 
 	"github.com/go-pogo/healthcheck"
 )
@@ -15,33 +15,40 @@ type Logger interface {
 	LogHealthCheckFailed(stat healthcheck.Status, err error)
 }
 
+// DefaultLogger returns a [Logger] that uses [slog.Default] to log health
+// status events.
+func DefaultLogger() Logger { return NewLogger(slog.Default()) }
+
 const panicNewNilLogger = "healthcheck.NewLogger: log.Logger should not be nil"
 
-// NewLogger returns a [Logger] that uses a [log.Logger] to log health
+// NewLogger returns a [Logger] that uses a [slog.Logger] to log health
 // status events.
-func NewLogger(l *log.Logger) Logger {
+func NewLogger(l *slog.Logger) Logger {
 	if l == nil {
 		panic(panicNewNilLogger)
 	}
 	return &logger{l}
 }
 
-// DefaultLogger returns a [Logger] that uses [log.Default] to log health
-// status events.
-func DefaultLogger() Logger { return &logger{log.Default()} }
-
-// NopLogger returns a [Logger] that does nothing.
-func NopLogger() Logger { return new(nopLogger) }
-
-type logger struct{ *log.Logger }
+type logger struct{ *slog.Logger }
 
 func (l *logger) LogHealthChecked(stat healthcheck.Status) {
-	l.Printf("health checked: %s\n", stat)
+	l.Debug("health checked",
+		slog.String("status", stat.String()),
+		slog.Int("code", stat.StatusCode()),
+	)
 }
 
 func (l *logger) LogHealthCheckFailed(stat healthcheck.Status, err error) {
-	l.Printf("health check failed: %s: %+v\n", stat, err)
+	l.Warn("health check failed",
+		slog.String("status", stat.String()),
+		slog.Int("code", stat.StatusCode()),
+		slog.Any("error", err),
+	)
 }
+
+// NopLogger returns a [Logger] that does nothing.
+func NopLogger() Logger { return new(nopLogger) }
 
 type nopLogger struct{}
 
