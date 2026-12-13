@@ -63,19 +63,19 @@ func New(opts ...Option) (*Checker, error) {
 	return &c, nil
 }
 
-func (h *Checker) With(opts ...Option) error {
-	h.mut.Lock()
-	defer h.mut.Unlock()
-	return h.with(opts)
+func (c *Checker) With(opts ...Option) error {
+	c.mut.Lock()
+	defer c.mut.Unlock()
+	return c.with(opts)
 }
 
-func (h *Checker) with(opts []Option) error {
+func (c *Checker) with(opts []Option) error {
 	var err error
 	for _, opt := range opts {
 		if opt == nil {
 			continue
 		}
-		err = errors.Append(err, opt(h))
+		err = errors.Append(err, opt(c))
 	}
 	return nil
 
@@ -83,21 +83,21 @@ func (h *Checker) with(opts []Option) error {
 
 // Status returns the current health [Status] based on the statuses of all
 // registered [HealthChecker](s).
-func (h *Checker) Status() Status { return h.status.Load() }
+func (c *Checker) Status() Status { return c.status.Load() }
 
 // Deprecated: Statuses is an alias of Details.
-func (h *Checker) Statuses() map[string]Status { return h.Details() }
+func (c *Checker) Statuses() map[string]Status { return c.Details() }
 
 // Details returns a map of the statuses of all registered [HealthChecker](s).
-func (h *Checker) Details() map[string]Status {
-	h.mut.RLock()
-	defer h.mut.RUnlock()
-	return h.copyDetails()
+func (c *Checker) Details() map[string]Status {
+	c.mut.RLock()
+	defer c.mut.RUnlock()
+	return c.copyDetails()
 }
 
-func (h *Checker) copyDetails() map[string]Status {
-	stats := make(map[string]Status, len(h.details))
-	for k, v := range h.details {
+func (c *Checker) copyDetails() map[string]Status {
+	stats := make(map[string]Status, len(c.details))
+	for k, v := range c.details {
 		stats[k] = v
 	}
 	return stats
@@ -106,90 +106,91 @@ func (h *Checker) copyDetails() map[string]Status {
 const panicNilHealthChecker = "healthcheck: HealthChecker should not be nil"
 
 // Register a [HealthChecker] with the given name.
-func (h *Checker) Register(name string, check HealthChecker) {
+func (c *Checker) Register(name string, check HealthChecker) {
 	if check == nil {
 		panic(panicNilHealthChecker)
 	}
 
-	h.mut.Lock()
-	h.register(name, check)
-	h.mut.Unlock()
+	c.mut.Lock()
+	defer c.mut.Unlock()
+	c.register(name, check)
 }
 
-func (h *Checker) register(name string, check HealthChecker) {
-	if h.checks == nil {
-		h.checks = map[string]HealthChecker{name: check}
+func (c *Checker) register(name string, check HealthChecker) {
+	if c.checks == nil {
+		c.checks = map[string]HealthChecker{name: check}
 	} else {
-		h.checks[name] = check
+		c.checks[name] = check
 	}
 }
 
 // Unregister the [HealthChecker] with the given name.
-func (h *Checker) Unregister(name string) {
-	h.mut.Lock()
-	if h.checks != nil {
-		delete(h.checks, name)
+func (c *Checker) Unregister(name string) {
+	c.mut.Lock()
+	defer c.mut.Unlock()
+
+	if c.checks != nil {
+		delete(c.checks, name)
 	}
-	h.mut.Unlock()
 }
 
 // CheckHealth triggers a health check for all registered [HealthChecker](s).
-func (h *Checker) CheckHealth(ctx context.Context) Status {
-	h.mut.RLock()
-	if len(h.checks) == 0 {
-		defer h.mut.RUnlock()
-		h.setStatus(StatusHealthy)
+func (c *Checker) CheckHealth(ctx context.Context) Status {
+	c.mut.RLock()
+	if len(c.checks) == 0 {
+		defer c.mut.RUnlock()
+		c.setStatus(StatusHealthy)
 		return StatusHealthy
 	}
 
-	h.mut.RUnlock()
-	h.mut.Lock()
-	defer h.mut.Unlock()
+	c.mut.RUnlock()
+	c.mut.Lock()
+	defer c.mut.Unlock()
 
-	if h.details == nil {
-		h.details = make(map[string]Status, len(h.checks))
+	if c.details == nil {
+		c.details = make(map[string]Status, len(c.checks))
 	}
 
-	if h.Timeout > 0 {
+	if c.Timeout > 0 {
 		// add a timeout to the context if none is set
-		if t, ok := ctx.Deadline(); !ok || h.Timeout < time.Until(t) {
+		if t, ok := ctx.Deadline(); !ok || c.Timeout < time.Until(t) {
 			var cancelFn context.CancelFunc
-			ctx, cancelFn = context.WithTimeout(ctx, h.Timeout)
+			ctx, cancelFn = context.WithTimeout(ctx, c.Timeout)
 			defer cancelFn()
 		}
 	}
 
 	// check health status for each registered service
-	if len(h.checks) == 1 || !h.Parallel {
-		for name, c := range h.checks {
-			h.details[name] = c.CheckHealth(ctx)
+	if len(c.checks) == 1 || !c.Parallel {
+		for name, hc := range c.checks {
+			c.details[name] = hc.CheckHealth(ctx)
 		}
 	} else {
 		var wg sync.WaitGroup
-		wg.Add(len(h.checks))
-		for name, c := range h.checks {
-			go func(name string, c HealthChecker) {
+		wg.Add(len(c.checks))
+		for name, hc := range c.checks {
+			go func(name string, hc HealthChecker) {
 				defer wg.Done()
-				h.details[name] = c.CheckHealth(ctx)
-			}(name, c)
+				c.details[name] = hc.CheckHealth(ctx)
+			}(name, hc)
 		}
 		wg.Wait()
 	}
 
 	result := StatusUnknown
-	for _, stat := range h.details {
+	for _, stat := range c.details {
 		result = Combine(result, stat)
 		if result == StatusUnhealthy {
 			break
 		}
 	}
 
-	h.setStatus(result)
+	c.setStatus(result)
 	return result
 }
 
-func (h *Checker) setStatus(stat Status) {
-	if old := h.status.Swap(stat); old != stat {
-		h.log.LogHealthChanged(stat, old, h.copyDetails())
+func (c *Checker) setStatus(stat Status) {
+	if old := c.status.Swap(stat); old != stat {
+		c.log.LogHealthChanged(stat, old, c.copyDetails())
 	}
 }
