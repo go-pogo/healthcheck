@@ -85,9 +85,6 @@ func (c *Checker) with(opts []Option) error {
 // registered [HealthChecker](s).
 func (c *Checker) Status() Status { return c.status.Load() }
 
-// Deprecated: Statuses is an alias of Details.
-func (c *Checker) Statuses() map[string]Status { return c.Details() }
-
 // Details returns a map of the statuses of all registered [HealthChecker](s).
 func (c *Checker) Details() map[string]Status {
 	c.mut.RLock()
