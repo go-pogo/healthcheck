@@ -5,7 +5,6 @@
 package healthcheck
 
 import (
-	"fmt"
 	"log/slog"
 )
 
@@ -31,17 +30,16 @@ func NewLogger(l *slog.Logger) Logger {
 type logger struct{ *slog.Logger }
 
 func (l *logger) LogHealthChanged(status, oldStatus Status, details map[string]Status) {
-	l.Info("health changed",
-		slog.Any("old_status", oldStatus),
-		slog.Any("new_status", status),
-	)
-
+	args := make([]any, 0, len(details))
 	for name, stat := range details {
-		l.Info(fmt.Sprintf("health for %s is %s", name, stat),
-			slog.String("name", name),
-			slog.Any("status", stat),
-		)
+		args = append(args, slog.String(name, stat.String()))
 	}
+
+	l.Info("health changed",
+		slog.String("old_status", oldStatus.String()),
+		slog.String("new_status", status.String()),
+		slog.Group("details", args...),
+	)
 }
 
 // NopLogger returns a [Logger] that does nothing.
