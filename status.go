@@ -36,7 +36,7 @@ func StatusCode(c int) Status {
 	}
 }
 
-// StatusCode returns a http status code which represents [Status] in a
+// StatusCode returns an http status code which represents [Status] in a
 // [http.Response].
 func (s Status) StatusCode() int {
 	switch s {
@@ -93,7 +93,6 @@ func Combine(a, b Status) Status {
 	if a == StatusUnknown || b == StatusHealthy {
 		return b
 	}
-
 	return StatusUnknown
 }
 
