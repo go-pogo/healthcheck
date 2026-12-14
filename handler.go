@@ -59,8 +59,8 @@ func (c *Checker) ServeHTTPError(wri http.ResponseWriter, req *http.Request) err
 		return nil
 	}
 
-	wri.WriteHeader(stat.StatusCode())
 	wri.Header().Set("Content-Type", "application/json")
+	wri.WriteHeader(stat.StatusCode())
 
 	err := json.NewEncoder(wri).Encode(c.Details())
 	if err != nil {
